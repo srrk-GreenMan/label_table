@@ -11,7 +11,7 @@ const fileToGenerativePart = (base64Data: string, mimeType: string) => {
   };
 };
 
-export async function analyzeImage(apiKey: string, base64Image: string, mimeType: string): Promise<AnalysisResult> {
+export async function analyzeImageWithGemini(apiKey: string, base64Image: string, mimeType: string): Promise<AnalysisResult> {
   if (!apiKey) {
     throw new Error("API key is missing.");
   }
