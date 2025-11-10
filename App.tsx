@@ -1,15 +1,23 @@
 import React, { useState, useCallback, useEffect } from 'react';
-import { analyzeImage } from './services/geminiService';
+import { analyzeImageWithGemini } from './services/geminiService';
+import { analyzeImageWithGPT } from './services/openAiService';
 import type { AnalysisResult } from './types';
 import ImageUploader from './components/ImageUploader';
 import ResultsDisplay from './components/ResultsDisplay';
 import Loader from './components/Loader';
 
-const API_KEY_STORAGE_KEY = 'gemini-api-key';
+type Provider = 'gemini' | 'gpt';
+
+const PROVIDER_STORAGE_KEY = 'ai-provider';
+const API_KEY_STORAGE_KEYS: Record<Provider, string> = {
+  gemini: 'gemini-api-key',
+  gpt: 'gpt-api-key',
+};
 
 const App: React.FC = () => {
   const [apiKey, setApiKey] = useState<string>('');
   const [apiKeyInput, setApiKeyInput] = useState<string>('');
+  const [provider, setProvider] = useState<Provider>('gemini');
 
   const [imageFile, setImageFile] = useState<File | null>(null);
   const [imagePreview, setImagePreview] = useState<string | null>(null);
@@ -18,24 +26,37 @@ const App: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    const storedApiKey = localStorage.getItem(API_KEY_STORAGE_KEY);
+    const storedProvider = (localStorage.getItem(PROVIDER_STORAGE_KEY) as Provider | null) ?? 'gemini';
+    setProvider(storedProvider);
+    const storedApiKey = localStorage.getItem(API_KEY_STORAGE_KEYS[storedProvider]);
     if (storedApiKey) {
       setApiKey(storedApiKey);
       setApiKeyInput(storedApiKey);
     }
   }, []);
 
+  useEffect(() => {
+    const storedApiKey = localStorage.getItem(API_KEY_STORAGE_KEYS[provider]);
+    setApiKey(storedApiKey ?? '');
+    setApiKeyInput(storedApiKey ?? '');
+  }, [provider]);
+
   const handleApiKeySave = () => {
     if (apiKeyInput.trim()) {
-      localStorage.setItem(API_KEY_STORAGE_KEY, apiKeyInput.trim());
+      localStorage.setItem(API_KEY_STORAGE_KEYS[provider], apiKeyInput.trim());
       setApiKey(apiKeyInput.trim());
     }
   };
 
   const handleApiKeyClear = () => {
-    localStorage.removeItem(API_KEY_STORAGE_KEY);
+    localStorage.removeItem(API_KEY_STORAGE_KEYS[provider]);
     setApiKey('');
     setApiKeyInput('');
+  };
+
+  const handleProviderChange = (newProvider: Provider) => {
+    setProvider(newProvider);
+    localStorage.setItem(PROVIDER_STORAGE_KEY, newProvider);
   };
 
   const fileToBase64 = (file: File): Promise<string> => {
@@ -72,7 +93,8 @@ const App: React.FC = () => {
 
     try {
       const base64Image = await fileToBase64(imageFile);
-      const result = await analyzeImage(apiKey, base64Image, imageFile.type);
+      const analyzer = provider === 'gpt' ? analyzeImageWithGPT : analyzeImageWithGemini;
+      const result = await analyzer(apiKey, base64Image, imageFile.type);
       setAnalysisResult(result);
     } catch (err) {
       if (err instanceof Error && err.message.includes("Your API key is not valid")) {
@@ -116,11 +138,27 @@ const App: React.FC = () => {
       <div className="min-h-screen bg-gray-900 text-gray-200 flex items-center justify-center p-4">
         <div className="w-full max-w-md bg-gray-800 p-8 rounded-xl shadow-2xl border border-gray-700">
           <h1 className="text-2xl font-bold text-center text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-teal-300 mb-2">
-            Enter Your Gemini API Key
+            Enter Your AI API Key
           </h1>
           <p className="text-center text-gray-400 mb-6">
-            You need a Gemini API key to use this application.
+            Choose your preferred AI provider and enter the corresponding API key to use this application.
           </p>
+          <div className="space-y-4 mb-4">
+            <div>
+              <label htmlFor="provider" className="block text-sm font-medium text-gray-300 mb-1">
+                AI Provider
+              </label>
+              <select
+                id="provider"
+                value={provider}
+                onChange={(e) => handleProviderChange(e.target.value as Provider)}
+                className="w-full bg-gray-900 border border-gray-600 text-gray-200 rounded-lg p-2.5 focus:ring-blue-500 focus:border-blue-500"
+              >
+                <option value="gemini">Gemini</option>
+                <option value="gpt">GPT (OpenAI)</option>
+              </select>
+            </div>
+          </div>
           <div className="space-y-4">
             <div>
               <label htmlFor="api-key" className="block text-sm font-medium text-gray-300 mb-1">
@@ -159,6 +197,17 @@ const App: React.FC = () => {
           <p className="mt-4 text-lg text-gray-400">
             Upload an image of a table to extract text and generate questions with AI.
           </p>
+          <div className="mt-6 flex flex-col sm:flex-row items-center justify-center gap-2 sm:gap-3 text-sm text-gray-300">
+            <span>AI Provider</span>
+            <select
+              value={provider}
+              onChange={(e) => handleProviderChange(e.target.value as Provider)}
+              className="bg-gray-900 border border-gray-600 text-gray-200 rounded-lg px-3 py-2 focus:ring-blue-500 focus:border-blue-500"
+            >
+              <option value="gemini">Gemini</option>
+              <option value="gpt">GPT (OpenAI)</option>
+            </select>
+          </div>
           <button
             onClick={handleApiKeyClear}
             className="absolute top-0 right-0 text-sm text-gray-400 hover:text-white hover:underline transition-colors"
